@@ -621,7 +621,8 @@ public sealed class MermaidNativeEdgeAnimationTests
         var label = string.Join(' ', Enumerable.Repeat("archive", 180));
         var references = string.Concat(Enumerable.Repeat("Client --> e1\n", 190));
         var metadata = $"e1@{{ label: '{label}' }}\ne1@{{ shape: cyl }}\n";
-        var source = "flowchart LR\n" + (metadataFirst ? metadata + references : references + metadata) +
+        // Top-down layout avoids Mermaider 0.20.0's costly routing of parallel edges in LR diagrams.
+        var source = "flowchart TD\n" + (metadataFirst ? metadata + references : references + metadata) +
             "A e1@--> B\ne1@{ animate: true }";
 
         var syntax = MermaidNativeEdgeSyntax.Parse(source, true, TestContext.Current.CancellationToken).ShouldNotBeNull();
