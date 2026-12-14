@@ -343,7 +343,7 @@ flowchart LR
 ```
 </code></pre>
 <h3 id="mermaider-animation">Mermaider animation</h3>
-<p>The plugin uses Mermaider 0.19.0 and plays scores through <code>Mermaider.Animate</code> 0.19.0, a Mermaider-specific extension to Mermaid. Add an unindented <code>animate</code> block after the diagram in the same fence. The block describes what happens during playback, including steps, messages, and alternate endings. <a href="https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#the-score">Mermaider score syntax</a></p>
+<p>The plugin uses Mermaider and <code>Mermaider.Animate</code> 0.20.0. To play a score, add an unindented <code>animate</code> block after the diagram in the same fence. This Mermaider extension describes the steps, messages, and alternate endings to show during playback. <a href="https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#the-score">Mermaider score syntax</a></p>
 <p>For a static preview of a Mermaider score in Mermaid Live, paste only the diagram above <code>animate</code>, without the Markdown fence. <a href="https://mermaid.live/">Mermaid Live Editor</a></p>
 <pre><code class="language-markdown">```mermaid
 flowchart LR
@@ -356,12 +356,12 @@ animate once
     send Database -&gt; API &quot;Order saved&quot;
 ```
 </code></pre>
-<p>The sample's request flow uses <code>tour</code>, <code>send</code>, <code>fail</code>, <code>recover</code>, and <code>callout</code> to show alternate outcomes. Its chart uses <code>set</code> to change a bar value, and the <code>animate scrub</code> timeline follows the scroll position. Set <code>EnableAnimation = false</code> in <code>MermaidMarkdownPluginOptions</code> to show the final frame without motion, or add the <code>still</code> motion preset to the score's <code>animate</code> line. <a href="https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#playback">Mermaider playback modes</a></p>
+<p>The sample's request flow uses <code>tour</code>, <code>send</code>, <code>fail</code>, <code>recover</code>, and <code>callout</code> to show alternate outcomes. Its chart uses <code>set</code> to change a bar value, and the <code>animate scrub</code> timeline follows the scroll position. Set <code>EnableAnimation = false</code> in <code>MermaidMarkdownPluginOptions</code> to show the final frame without motion, or add the <code>still</code> motion preset to the score's <code>animate</code> line. <a href="https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#playback">Mermaider playback modes</a></p>
 <h3 id="mermaid-playback-controls">Mermaid playback controls</h3>
 <p>Play/Pause and Replay use square icon buttons, 28 logical pixels per side, beside the timeline slider. Animations with multiple steps also show Previous step and Next step. The buttons have tooltips and accessible names. Scores with named scenarios show an ending selector that works with the mouse or keyboard, including while inline preview editing is enabled. On narrow previews, the selector moves below the toolbar to give the slider more room.</p>
 <p>Active playback pauses when the diagram scrolls off-screen and resumes when it comes back into view. The built-in renderer uses the Markdown palette for both light and dark mode. It chooses a contrasting foreground for Mermaider's filled animation labels and status icons, including in still frames.</p>
 <h3 id="mermaid-plugin-options">Mermaid plugin options</h3>
-<p>Mermaider 0.19 uses strict parsing by default. Malformed diagrams and invalid scores surface in the preview with diagnostic text and the original source.</p>
+<p>Mermaider uses strict parsing by default. Malformed diagrams and invalid scores surface in the preview with diagnostic text and the original source.</p>
 <p>Configure localized UI text and link activation when constructing the plugin:</p>
 <pre><code class="language-csharp">var mermaidOptions = new MermaidMarkdownPluginOptions
 {
