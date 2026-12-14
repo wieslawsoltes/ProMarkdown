@@ -193,7 +193,7 @@ flowchart LR
 
 ### Mermaider animation
 
-The plugin uses Mermaider 0.19.0 and plays scores through `Mermaider.Animate` 0.19.0, a Mermaider-specific extension to Mermaid. Add an unindented `animate` block after the diagram in the same fence. The block describes what happens during playback, including steps, messages, and alternate endings. [Mermaider score syntax](https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#the-score)
+The plugin uses Mermaider and `Mermaider.Animate` 0.20.0. To play a score, add an unindented `animate` block after the diagram in the same fence. This Mermaider extension describes the steps, messages, and alternate endings to show during playback. [Mermaider score syntax](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#the-score)
 
 For a static preview of a Mermaider score in Mermaid Live, paste only the diagram above `animate`, without the Markdown fence. [Mermaid Live Editor](https://mermaid.live/)
 
@@ -210,7 +210,7 @@ animate once
 ```
 ````
 
-The sample's request flow uses `tour`, `send`, `fail`, `recover`, and `callout` to show alternate outcomes. Its chart uses `set` to change a bar value, and the `animate scrub` timeline follows the scroll position. Set `EnableAnimation = false` in `MermaidMarkdownPluginOptions` to show the final frame without motion, or add the `still` motion preset to the score's `animate` line. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#playback)
+The sample's request flow uses `tour`, `send`, `fail`, `recover`, and `callout` to show alternate outcomes. Its chart uses `set` to change a bar value, and the `animate scrub` timeline follows the scroll position. Set `EnableAnimation = false` in `MermaidMarkdownPluginOptions` to show the final frame without motion, or add the `still` motion preset to the score's `animate` line. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#playback)
 
 ### Mermaid playback controls
 
@@ -220,7 +220,7 @@ Active playback pauses when the diagram scrolls off-screen and resumes when it c
 
 ### Mermaid plugin options
 
-Mermaider 0.19 uses strict parsing by default. Malformed diagrams and invalid scores surface in the preview with diagnostic text and the original source.
+Mermaider uses strict parsing by default. Malformed diagrams and invalid scores surface in the preview with diagnostic text and the original source.
 
 Configure localized UI text and link activation when constructing the plugin:
 

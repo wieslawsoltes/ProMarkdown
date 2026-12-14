@@ -95,7 +95,7 @@ internal static class MermaidSvgColorResolver
                 glyph.NextNode is not null)
                 return;
 
-            // Mermaider 0.19 emits animation pills and status symbols with a fixed white glyph.
+            // Mermaider emits animation pills and status symbols with a fixed white glyph.
             var glyphPaint = (background.Name.LocalName, glyph.Name.LocalName) switch
             {
                 ("rect", "text") when (string?)background.Attribute("rx") == "10" => glyph.Attribute("fill"),
