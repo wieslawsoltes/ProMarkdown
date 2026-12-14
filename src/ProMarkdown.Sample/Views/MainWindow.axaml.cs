@@ -821,7 +821,7 @@ public partial class MainWindow : Window
 
         ## Animated Mermaid
 
-        The request-flow and chart demos use `Mermaider.Animate`'s own `animate` extension. For a static preview in Mermaid Live, paste only the diagram above the `animate` block. [Mermaider animation syntax](https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#the-score) · [Mermaid Live Editor](https://mermaid.live/)
+        The request-flow and chart demos use `Mermaider.Animate`'s own `animate` extension. For a static preview in Mermaid Live, paste only the diagram above the `animate` block. [Mermaider animation syntax](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#the-score) · [Mermaid Live Editor](https://mermaid.live/)
 
         Play the request flow, or choose an ending to see how it handles a database timeout. Use the step buttons to jump between captions.
 
@@ -845,7 +845,7 @@ public partial class MainWindow : Window
 
         ## Animated Mermaid chart
 
-        Scroll this chart through the preview or move the slider to see Tuesday's order count rise. This demo uses Mermaider's `animate scrub` mode. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.19.0/src/Mermaider.Animate/README.md#playback)
+        Scroll this chart through the preview or move the slider to see Tuesday's order count rise. This demo uses Mermaider's `animate scrub` mode. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#playback)
 
         ```mermaid
         xychart-beta

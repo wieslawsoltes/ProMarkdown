@@ -1353,6 +1353,22 @@ public sealed class MermaidRenderingTests
     }
 
     [Fact]
+    public async Task BuiltInRendererPreservesCssExpressionsInNodeLabels()
+    {
+        const string source = """
+            flowchart LR
+                A["var(--fg)"] --> B["color-mix(in srgb, red 50%, blue)"]
+            """;
+        var svg = await new MermaiderSvgRenderer().RenderAsync(
+            source, MarkdownThemePalette.Light, "Inter", 14, TestContext.Current.CancellationToken);
+        var root = XElement.Parse(MermaidSvgSanitizer.SanitizeMermaiderSvg(svg));
+        var labels = root.Descendants(root.Name.Namespace + "text").Select(text => text.Value).ToArray();
+
+        labels.ShouldContain("var(--fg)");
+        labels.ShouldContain("color-mix(in srgb, red 50%, blue)");
+    }
+
+    [Fact]
     public async Task StateDiagramTransitionLabelsDoNotOverlapStatesOrPseudostates()
     {
         const string source = """

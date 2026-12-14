@@ -403,7 +403,7 @@ internal sealed class MermaiderSvgRenderer : IMermaidSvgRenderer
         if (characters > MaximumSvgCharacters)
             throw new InvalidOperationException("The generated Mermaid animation exceeds the configured size limit.");
 
-        // The 0.19 API exposes the timeline even for an authored "still" score.
+        // Mermaider exposes the timeline even for an authored "still" score.
         // Only a moving score produces the generated keyframe stylesheet.
         if (!hasAnimation)
             return new MermaidDiagramRenderResult(
@@ -665,6 +665,8 @@ internal sealed class MermaiderSvgRenderer : IMermaidSvgRenderer
             Font = fontFamily,
             FontSize = string.Create(CultureInfo.InvariantCulture, $"{fontSize:0.###}px"),
             Transparent = true,
+            // Mermaider's global substitution also rewrites labels. The sanitizer resolves only SVG paints and styles.
+            ResolveColors = false,
             Strict = new StrictStylingOptions(),
             SanitizeMode = SanitizeMode.Block,
             Limits = limits ?? RenderLimits
