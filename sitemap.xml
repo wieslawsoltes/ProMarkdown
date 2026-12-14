@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/controls-api</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/controls-api</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -13,7 +13,7 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/editing-api</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -21,15 +21,19 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/package-api</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/repository-structure</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/rendering-models-api</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/rendering-models-api</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/editing-api</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -41,15 +45,15 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/reference/package-api</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/development</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/installation</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/first-document</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -61,35 +65,11 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/whats-new-0.1.1</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/running-the-sample</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/first-document</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/editor-plugins</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/parser-plugins</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/plugin-model</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/rendering-plugins</loc>
-    <lastmod>2026-12-14</lastmod>
-  </url>
-  <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/image-loading</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/getting-started/whats-new-0.1.1</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -97,11 +77,23 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/parser-plugins</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/markdown-text-block</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/plugin-model</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/editor-plugins</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/extensions/rendering-plugins</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -109,7 +101,11 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/plugin-ecosystem</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/image-loading</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/markdown-text-block</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
@@ -117,11 +113,15 @@
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
-    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/source-mapping</loc>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/plugin-ecosystem</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
     <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/rendering-services</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://wieslawsoltes.github.io/ProMarkdown/ProMarkdown/articles/markdown/source-mapping</loc>
     <lastmod>2026-12-14</lastmod>
   </url>
   <url>
