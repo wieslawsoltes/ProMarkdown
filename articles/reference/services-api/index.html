@@ -308,8 +308,9 @@ public static Task CopyDocumentTextAsync(MarkdownTextBlock? control);
 </code></pre>
 <p>The complete-document operations do not modify the active selection.</p>
 <h2 id="markdowncodeblockrendering">MarkdownCodeBlockRendering</h2>
-<p>Shared code-surface helpers for rendering plugins.</p>
+<p>Shared helpers for code rendering and editing plugins. <code>BuildCodeFence</code> normalizes the language and body, then chooses a delimiter that cannot close on a line of the body. It uses three backticks by default. When the body contains three consecutive backticks, it uses at least four tildes and exceeds every leading tilde run after indentation.</p>
 <pre><code class="language-csharp">public static IBrush DefaultCodeTextForeground { get; }
+public static string BuildCodeFence(string? languageHint, string? code);
 public static string NormalizeCode(string? code);
 public static string NormalizeLanguageHint(string? languageHint);
 public static string FormatLanguageLabel(string? languageHint);

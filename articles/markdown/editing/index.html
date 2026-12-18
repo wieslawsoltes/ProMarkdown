@@ -181,7 +181,7 @@ private void OnPreviewPressed(object? sender, PointerPressedEventArgs args)
 }
 </code></pre>
 <p><code>IsEditingEnabled</code> permits editing but does not impose a gesture. Applications can start an editor from a click, double click, keyboard command, context menu, or a cached <code>MarkdownHitTestResult</code>.</p>
-<p><code>TryBeginEdit</code> returns false when editing is disabled, the point has no source-mapped element, or no registered editor plugin accepts that element.</p>
+<p><code>TryBeginEdit</code> returns false when editing is disabled, the point has no source-mapped element, or no registered editor plugin accepts that element. A cached hit must belong to the control's current <code>LastParseResult</code> and match its displayed source. After a new parse, obtain a fresh hit even if the text is unchanged.</p>
 <h2 id="persist-edits">Persist edits</h2>
 <p>Handle <code>MarkdownEdited</code> and update the view model or document store:</p>
 <pre><code class="language-csharp">markdownView.MarkdownEdited += (_, args) =&gt;
@@ -223,7 +223,7 @@ private void OnPreviewPressed(object? sender, PointerPressedEventArgs args)
 </tr>
 </tbody>
 </table>
-<p>This makes document refresh and mode changes deterministic instead of applying an editor result to stale source.</p>
+<p>Editor callbacks belong to the render and session that created them. When that render or session ends, the control ignores delayed commits, insertions, removals and cancellation requests from the old editor.</p>
 <h2 id="presentation-modes">Presentation modes</h2>
 <p><code>EditorPresentationMode</code> controls how registered editor plugins compose their UI:</p>
 <ul>

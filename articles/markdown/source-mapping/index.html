@@ -223,6 +223,7 @@ if (hit is not null)
 </table>
 <h2 id="source-spans">Source spans</h2>
 <p><code>MarkdownSourceSpan</code> uses a zero-based <code>Start</code> and a <code>Length</code>. <code>End</code> is inclusive, while <code>EndExclusive</code> is suitable for ranges and slicing. <code>Empty</code> has no valid range. Use <code>Contains</code>, <code>Slice</code>, or <code>FromMarkdig</code> instead of repeating boundary calculations.</p>
+<p>For oversized spans from a custom parser, both endpoints are capped at <code>int.MaxValue</code>. <code>Contains</code> uses the full sum of the start and length. Slicing and replacing clip the range to the available source text.</p>
 <p>Parser plugins can transform source before Markdig parses it. <code>MarkdownParseResult.UsesOriginalSourceSpans</code> is true only when parsed and original source are identical. Extensions that transform source must preserve offsets or provide accurate custom AST spans if consumers depend on editing or selection.</p>
 <h2 id="inspect-the-latest-render">Inspect the latest render</h2>
 <p><code>MarkdownTextBlock.LastRenderMap</code> contains:</p>
