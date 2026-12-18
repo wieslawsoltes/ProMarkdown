@@ -307,18 +307,20 @@
 </tbody>
 </table>
 <h3 id="methods">Methods</h3>
-<pre><code class="language-csharp">MarkdownHitTestResult? HitTestMarkdown(Point point);
+<pre><code class="language-csharp">Task SetMarkdownAsync(string? markdown, CancellationToken cancellationToken = default);
+MarkdownHitTestResult? HitTestMarkdown(Point point);
 bool TryBeginEdit(Point point);
 bool TryBeginEdit(MarkdownHitTestResult hitTestResult);
 void CancelEdit();
 </code></pre>
+<p>Call <code>SetMarkdownAsync</code> on the UI thread. The returned task tracks this request through its registered operations, propagates render errors, and is canceled on replacement, detachment or caller cancellation. Direct <code>Markdown</code> assignments and changes from bindings remain synchronous.</p>
 <h3 id="events">Events</h3>
 <pre><code class="language-csharp">event EventHandler&lt;MarkdownEditedEventArgs&gt;? MarkdownEdited;
 event EventHandler&lt;MarkdownEditCanceledEventArgs&gt;? MarkdownEditCanceled;
 event EventHandler? SelectionChanged;
 event EventHandler? RenderCompleted;
 </code></pre>
-<p><code>SelectionChanged</code> is raised for document-wide selection changes, including selection spanning rich block controls. <code>RenderCompleted</code> is raised after synchronous rendering and every asynchronous operation registered for the active generation have completed. Replaced or detached generations are canceled and cannot complete the current generation.</p>
+<p><code>SelectionChanged</code> is raised for document-wide selection changes, including selection spanning rich block controls. <code>RenderCompleted</code> is raised after the active render and its registered operations complete. Canceled or failed preparations do not raise it.</p>
 <h2 id="markdownselection">MarkdownSelection</h2>
 <p>Namespace: <code>ProMarkdown.Services</code></p>
 <pre><code class="language-csharp">public static bool CanCopy(MarkdownTextBlock? control);

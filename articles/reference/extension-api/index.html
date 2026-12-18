@@ -206,11 +206,12 @@ public interface IMarkdownEditingService
 <pre><code class="language-csharp">public interface IMarkdownParserPlugin
 {
     int Order =&gt; 0;
+    bool SupportsBackgroundParsing =&gt; false;
     void Configure(MarkdownPipelineBuilder builder) { }
     string TransformMarkdown(string markdown) =&gt; markdown;
 }
 </code></pre>
-<p><code>TransformMarkdown</code> plugins run in order before parsing. Then all <code>Configure</code> methods build the shared Markdig pipeline once. A transform that changes the source also makes original-source editing unavailable because Markdig spans no longer address the original string.</p>
+<p><code>Configure</code> builds the shared Markdig pipeline once. <code>TransformMarkdown</code> plugins run in order before each parse. A transform that changes the source also makes original-source editing unavailable because Markdig spans no longer address the original string. Asynchronous previews can parse on a worker when every parser plugin opts into concurrent background parsing.</p>
 <h2 id="block-rendering-plugin">Block rendering plugin</h2>
 <pre><code class="language-csharp">public interface IMarkdownBlockRenderingPlugin
 {

@@ -200,6 +200,7 @@ public sealed class MarkdigExtensionPlugin(IMarkdownExtension extension) : IMark
 <pre><code class="language-csharp">public interface IMarkdownParserPlugin
 {
     int Order =&gt; 0;
+    bool SupportsBackgroundParsing =&gt; false;
     void Configure(MarkdownPipelineBuilder builder) { }
     string TransformMarkdown(string markdown) =&gt; markdown;
 }
@@ -208,7 +209,8 @@ public sealed class MarkdigExtensionPlugin(IMarkdownExtension extension) : IMark
 <li><code>Configure</code> is called once when <code>MarkdownParsingService</code> is constructed.</li>
 <li><code>TransformMarkdown</code> is called for every parse.</li>
 <li>The default pipeline is configured before plugin <code>Configure</code> calls.</li>
-<li>Parser plugins should be deterministic and thread-safe when their owning controller is shared.</li>
+<li>Set <code>SupportsBackgroundParsing</code> to <code>true</code> only if the transform and all configured Markdig extensions support concurrent calls on worker threads. A canceled parse can still be finishing while a newer parse starts. Avoid reading UI state in these calls.</li>
+<li>In an asynchronous preview, a parser plugin that keeps the default value makes the entire parser pipeline run on the UI thread. Rendering plugins always run on the UI thread.</li>
 </ul>
 <p>After parsing, <code>MarkdownParseResult.ParentMap</code> contains block and inline parent relationships. Renderers and editor resolvers use that map to walk from a precise hit to an enclosing extension node.</p>
 
