@@ -19,6 +19,29 @@ title: "MarkdownTextBlock"
 
 Place wrapped documents in a vertically scrolling container and leave horizontal scrolling disabled. The control observes its own bounds and effective viewport so tables, code blocks, and embedded controls receive a useful available width.
 
+## Large documents and rapid navigation
+
+Assigning `Markdown` directly or through a XAML binding builds the document synchronously. For a live preview or a document switcher, call `SetMarkdownAsync` on the UI thread and reuse the same control. Each call supersedes any pending render.
+
+```csharp
+var render = preview.SetMarkdownAsync(markdown, cancellationToken);
+try
+{
+    await render;
+    // The document and its registered operations have finished.
+}
+catch (OperationCanceledException) when (render.IsCanceled)
+{
+    // The request was canceled, replaced, or interrupted by detachment.
+}
+```
+
+While the replacement is being prepared, `Markdown` and the render snapshots still describe the visible document. Source hit testing, starting an edit and task toggles are temporarily disabled. Once the new document is ready, the control updates `Markdown` without removing an existing binding. A subsequent bound source change renders synchronously and supersedes pending work.
+
+The task includes work registered by plugins, such as image loading and Mermaid rendering. It does not wait for a screen repaint. Awaiting it propagates preparation errors. Cancellation or failure before publication leaves the previous document visible. Canceling after publication stops pending operations and keeps the new document. Use `IsRendering` for busy state.
+
+Rapid requests share a short settling period. The standard controller parses Markdown and builds the parent map on a worker when every parser plugin supports it. The renderer yields between batches of top-level blocks and text segments so input can interrupt a large render. Custom controllers, rendering plugins, attaching the finished tree and final layout still use the UI thread. Clearing the source or replacing an active inline editor uses the synchronous render path.
+
 ## Markdown properties
 
 | Property | Purpose |
@@ -49,14 +72,15 @@ The control exposes these render snapshots and activity properties:
 - `ActiveEditorSession` — the editor currently replacing a rendered element, or null
 - `IsRendering` — true while the current render generation has synchronous or registered asynchronous work
 
-These values are null before the first non-empty attached render and after detaching from the visual tree. Treat them as snapshots: a Markdown, width, theme, or service change can replace them.
+The result, parse tree and map describe the displayed document. A new render can replace these snapshots. Detaching the control clears them.
 
-`RenderCompleted` fires when all work registered for the current generation has completed. A new render cancels the previous generation; stale asynchronous completions cannot change the current generation's state. Detaching the control also cancels active work and disposes render resources.
+`RenderCompleted` fires when the current render and its registered operations finish. Canceled or failed preparations do not raise the event. Detaching the control cancels active work and disposes render resources.
 
 ## Methods, commands, and events
 
 | Member | Use |
 | --- | --- |
+| `SetMarkdownAsync(string?, CancellationToken)` | Prepare a replacement and await its registered render operations. The cancellation token is optional. |
 | `HitTestMarkdown(Point)` | Resolve a control-relative point to source and AST metadata. |
 | `TryBeginEdit(Point)` | Hit test a point and begin an editor session if a plugin supports it. |
 | `TryBeginEdit(MarkdownHitTestResult)` | Begin editing from a previously resolved hit. |

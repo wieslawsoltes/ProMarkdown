@@ -40,6 +40,30 @@ public sealed class OfficialPluginPaletteTests
     }
 
     [AvaloniaFact]
+    public void TextMateStartsEachFenceWithFreshLineStateWhenReusingAGrammar()
+    {
+        var palette = CreateDistinctPalette();
+        var control = CreateMarkdown(
+            """
+            ```csharp
+            /* Unclosed comment
+            ```
+
+            ```csharp
+            public int Value = 42;
+            ```
+            """,
+            palette,
+            new TextMateMarkdownPlugin());
+
+        var runs = EnumerateInlines(control.Inlines!).OfType<Run>().ToArray();
+        runs.ShouldContain(run => run.Text != null && run.Text.Contains("Unclosed") &&
+                                  run.Foreground == palette.CodeCommentForeground);
+        runs.ShouldContain(run => run.Text != null && run.Text.Contains("public") &&
+                                  run.Foreground == palette.CodeKeywordForeground);
+    }
+
+    [AvaloniaFact]
     public void TextMateUsesPaletteForStructuredLanguageTokens()
     {
         var palette = CreateDistinctPalette();

@@ -193,7 +193,7 @@ flowchart LR
 
 ### Mermaider animation
 
-The plugin uses Mermaider and `Mermaider.Animate` 0.20.0. To play a score, add an unindented `animate` block after the diagram in the same fence. This Mermaider extension describes the steps, messages, and alternate endings to show during playback. [Mermaider score syntax](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#the-score)
+The plugin uses Mermaider and `Mermaider.Animate` 0.20.2. To play a score, add an unindented `animate` block after the diagram in the same fence. This Mermaider extension describes the steps, messages, and alternate endings to show during playback. [Mermaider score syntax](https://github.com/nullean/mermaider/blob/0.20.2/src/Mermaider.Animate/README.md#the-score)
 
 For a static preview of a Mermaider score in Mermaid Live, paste only the diagram above `animate`, without the Markdown fence. [Mermaid Live Editor](https://mermaid.live/)
 
@@ -210,7 +210,7 @@ animate once
 ```
 ````
 
-The sample's request flow uses `tour`, `send`, `fail`, `recover`, and `callout` to show alternate outcomes. Its chart uses `set` to change a bar value, and the `animate scrub` timeline follows the scroll position. Set `EnableAnimation = false` in `MermaidMarkdownPluginOptions` to show the final frame without motion, or add the `still` motion preset to the score's `animate` line. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#playback)
+The sample's request flow uses `tour`, `send`, `fail`, `recover`, and `callout` to show alternate outcomes. Its chart uses `set` to change a bar value, and the `animate scrub` timeline follows the scroll position. Set `EnableAnimation = false` in `MermaidMarkdownPluginOptions` to show the final frame without motion, or add the `still` motion preset to the score's `animate` line. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.2/src/Mermaider.Animate/README.md#playback)
 
 ### Mermaid playback controls
 

@@ -1,6 +1,7 @@
 using Markdig;
 using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace ProMarkdown.Services;
 
@@ -31,33 +32,47 @@ public sealed class MarkdownParsingService : IMarkdownParsingService
         }
 
         _markdownPipeline = builder.Build();
+        SupportsBackgroundParsing = _parserPlugins.All(static plugin => plugin.SupportsBackgroundParsing);
     }
 
-    public MarkdownParseResult Parse(string markdown)
+    internal bool SupportsBackgroundParsing { get; }
+
+    public MarkdownParseResult Parse(string markdown) => Parse(markdown, CancellationToken.None);
+
+    internal MarkdownParseResult Parse(string markdown, CancellationToken cancellationToken)
     {
         var transformedMarkdown = markdown;
         foreach (var parserPlugin in _parserPlugins)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             transformedMarkdown = parserPlugin.TransformMarkdown(transformedMarkdown);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var document = Markdig.Markdown.Parse(transformedMarkdown, _markdownPipeline);
+        cancellationToken.ThrowIfCancellationRequested();
         return new MarkdownParseResult(
             document,
             markdown,
             transformedMarkdown,
-            BuildParentMap(document));
+            BuildParentMap(document, cancellationToken));
     }
 
-    private static IReadOnlyDictionary<MarkdownObject, MarkdownObject?> BuildParentMap(MarkdownDocument document)
+    private static IReadOnlyDictionary<MarkdownObject, MarkdownObject?> BuildParentMap(
+        MarkdownDocument document, CancellationToken cancellationToken)
     {
-        var parentMap = new Dictionary<MarkdownObject, MarkdownObject?>();
-        CollectChildren(document, parent: null, parentMap);
+        var parentMap = new Dictionary<MarkdownObject, MarkdownObject?>(ReferenceEqualityComparer.Instance);
+        CollectChildren(document, parent: null, parentMap, cancellationToken);
         return parentMap;
     }
 
-    private static void CollectChildren(MarkdownObject markdownObject, MarkdownObject? parent, Dictionary<MarkdownObject, MarkdownObject?> parentMap)
+    private static void CollectChildren(
+        MarkdownObject markdownObject,
+        MarkdownObject? parent,
+        Dictionary<MarkdownObject, MarkdownObject?> parentMap,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!parentMap.TryAdd(markdownObject, parent))
         {
             return;
@@ -68,42 +83,29 @@ public sealed class MarkdownParsingService : IMarkdownParsingService
             case ContainerBlock containerBlock:
                 foreach (var child in containerBlock)
                 {
-                    CollectChildren(child, markdownObject, parentMap);
+                    CollectChildren(child, markdownObject, parentMap, cancellationToken);
                 }
 
                 break;
             case LeafBlock { Inline: { } inlineContainer } leafBlock:
-                CollectInline(inlineContainer, leafBlock, parentMap);
+                CollectInlines(inlineContainer, leafBlock, parentMap, cancellationToken);
                 break;
         }
     }
 
-    private static void CollectInline(Markdig.Syntax.Inlines.Inline inline, MarkdownObject parent, Dictionary<MarkdownObject, MarkdownObject?> parentMap)
+    private static void CollectInlines(
+        Inline? inline,
+        MarkdownObject parent,
+        Dictionary<MarkdownObject, MarkdownObject?> parentMap,
+        CancellationToken cancellationToken)
     {
-        HashSet<MarkdownObject> visitedSiblings = [];
-        for (Markdig.Syntax.Inlines.Inline? current = inline; current is not null && visitedSiblings.Add(current); current = current.NextSibling)
+        // The parent map is also the visited set for a plugin-supplied cyclic sibling chain.
+        for (var current = inline; current is not null && parentMap.TryAdd(current, parent); current = current.NextSibling)
         {
-            parentMap.TryAdd(current, parent);
-            if (current is Markdig.Syntax.Inlines.ContainerInline containerInline)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (current is ContainerInline container)
             {
-                CollectInlineChildren(containerInline, current, parentMap);
-            }
-        }
-    }
-
-    private static void CollectInlineChildren(Markdig.Syntax.Inlines.ContainerInline containerInline, MarkdownObject parent, Dictionary<MarkdownObject, MarkdownObject?> parentMap)
-    {
-        HashSet<MarkdownObject> visitedSiblings = [];
-        for (Markdig.Syntax.Inlines.Inline? current = containerInline.FirstChild; current is not null && visitedSiblings.Add(current); current = current.NextSibling)
-        {
-            if (!parentMap.TryAdd(current, parent))
-            {
-                continue;
-            }
-
-            if (current is Markdig.Syntax.Inlines.ContainerInline nestedContainer)
-            {
-                CollectInlineChildren(nestedContainer, current, parentMap);
+                CollectInlines(container.FirstChild, current, parentMap, cancellationToken);
             }
         }
     }

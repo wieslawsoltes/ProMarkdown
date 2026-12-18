@@ -62,12 +62,13 @@ An `IMarkdownPlugin` is a convenient package that registers any combination of t
 public interface IMarkdownParserPlugin
 {
     int Order => 0;
+    bool SupportsBackgroundParsing => false;
     void Configure(MarkdownPipelineBuilder builder) { }
     string TransformMarkdown(string markdown) => markdown;
 }
 ```
 
-`TransformMarkdown` plugins run in order before parsing. Then all `Configure` methods build the shared Markdig pipeline once. A transform that changes the source also makes original-source editing unavailable because Markdig spans no longer address the original string.
+`Configure` builds the shared Markdig pipeline once. `TransformMarkdown` plugins run in order before each parse. A transform that changes the source also makes original-source editing unavailable because Markdig spans no longer address the original string. Asynchronous previews can parse on a worker when every parser plugin opts into concurrent background parsing.
 
 ## Block rendering plugin
 

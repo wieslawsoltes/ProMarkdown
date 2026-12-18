@@ -62,6 +62,7 @@ If a transform changes length or line structure, source-map hits refer to transf
 public interface IMarkdownParserPlugin
 {
     int Order => 0;
+    bool SupportsBackgroundParsing => false;
     void Configure(MarkdownPipelineBuilder builder) { }
     string TransformMarkdown(string markdown) => markdown;
 }
@@ -70,6 +71,7 @@ public interface IMarkdownParserPlugin
 - `Configure` is called once when `MarkdownParsingService` is constructed.
 - `TransformMarkdown` is called for every parse.
 - The default pipeline is configured before plugin `Configure` calls.
-- Parser plugins should be deterministic and thread-safe when their owning controller is shared.
+- Set `SupportsBackgroundParsing` to `true` only if the transform and all configured Markdig extensions support concurrent calls on worker threads. A canceled parse can still be finishing while a newer parse starts. Avoid reading UI state in these calls.
+- In an asynchronous preview, a parser plugin that keeps the default value makes the entire parser pipeline run on the UI thread. Rendering plugins always run on the UI thread.
 
 After parsing, `MarkdownParseResult.ParentMap` contains block and inline parent relationships. Renderers and editor resolvers use that map to walk from a precise hit to an enclosing extension node.

@@ -53,6 +53,12 @@ public interface IMarkdownParserPlugin
 {
     int Order => 0;
 
+    /// <summary>
+    /// Whether transforms and configured Markdig extensions support concurrent parsing on worker
+    /// threads. A single plugin that requires the UI thread keeps the entire pipeline on it.
+    /// </summary>
+    bool SupportsBackgroundParsing => false;
+
     void Configure(MarkdownPipelineBuilder builder)
     {
     }

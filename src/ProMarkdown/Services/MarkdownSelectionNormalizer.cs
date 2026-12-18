@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -8,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
 using Avalonia.Utilities;
 using Markdig.Syntax;
 
@@ -24,61 +26,90 @@ internal static class MarkdownSelectionNormalizer
         int leadingLineBreaks = 0,
         object? flowGroup = null)
     {
+        foreach (var segment in CreateSegments(inlines, context, parseResult, leadingLineBreaks, flowGroup))
+            inlines.Add(segment);
+    }
+
+    public static async Task IsolateTextSegmentsAsync(
+        InlineCollection inlines, MarkdownRenderContext context, MarkdownParseResult parseResult)
+    {
+        var slice = Stopwatch.GetTimestamp();
+        foreach (var segment in CreateSegments(inlines, context, parseResult, 0, null))
+        {
+            inlines.Add(segment);
+            if (Stopwatch.GetElapsedTime(slice) >= MarkdownRenderController.UiBatchDuration)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                context.CancellationToken.ThrowIfCancellationRequested();
+                slice = Stopwatch.GetTimestamp();
+            }
+        }
+    }
+
+    private static IEnumerable<Inline> CreateSegments(
+        InlineCollection inlines,
+        MarkdownRenderContext context,
+        MarkdownParseResult? parseResult,
+        int leadingLineBreaks,
+        object? flowGroup)
+    {
         MoveInlineTextAdornmentsIntoFlow(inlines, context.FontSize);
-        LiftNestedInlineControls(inlines);
-        IsolateScaledText(inlines, context.FontSize, context.AvailableWidth);
+        // Move the original inlines out once. Removing each run from the middle of the
+        // destination shifts the remaining document every time a paragraph is wrapped.
+        var source = new List<Inline>(inlines.Count);
+        MoveAndLiftInlineControls(inlines, source);
+        IsolateScaledText(source, context.FontSize, context.AvailableWidth);
 
         var fallbackFlowGroup = flowGroup ?? new object();
         Dictionary<Block, object>? semanticFlowGroups = parseResult is null
             ? null
             : new Dictionary<Block, object>(ReferenceEqualityComparer.Instance);
         var pendingLineBreaks = leadingLineBreaks;
-        for (var index = 0; index < inlines.Count; index++)
+        for (var index = 0; index < source.Count;)
         {
-            if (inlines[index] is LineBreak)
+            var inline = source[index++];
+            if (inline is LineBreak)
             {
                 if (flowGroup is null)
                     fallbackFlowGroup = new object();
                 pendingLineBreaks++;
+                yield return inline;
                 continue;
             }
 
-            if (inlines[index] is InlineUIContainer { Child: SelectableTextBlock existingText })
+            if (inline is InlineUIContainer { Child: SelectableTextBlock existingText })
             {
                 var existingFlowGroup = ResolveFlowGroup(
                     existingText.Inlines,
-                    inlines[index],
+                    inline,
                     parseResult,
                     semanticFlowGroups,
                     flowGroup ?? fallbackFlowGroup);
                 MarkdownDocumentSelection.RegisterSegment(existingText, existingFlowGroup, pendingLineBreaks);
                 pendingLineBreaks = 0;
+                yield return inline;
                 continue;
             }
 
-            if (inlines[index] is InlineUIContainer { Child: { } child })
+            if (inline is InlineUIContainer container)
             {
-                var childFlowGroup = ResolveFlowGroup(
-                    null,
-                    inlines[index],
-                    parseResult,
-                    semanticFlowGroups,
-                    flowGroup ?? fallbackFlowGroup);
-                MarkdownDocumentSelection.RegisterFlowGroupForUnassignedSegments(
-                    child,
-                    childFlowGroup);
-                if (MarkdownDocumentSelection.RegisterLineBreaksBeforeFirstSegment(child, pendingLineBreaks))
-                    pendingLineBreaks = 0;
+                if (container.Child is { } child)
+                {
+                    var childFlowGroup = ResolveFlowGroup(
+                        null, inline, parseResult, semanticFlowGroups, flowGroup ?? fallbackFlowGroup);
+                    MarkdownDocumentSelection.RegisterFlowGroupForUnassignedSegments(child, childFlowGroup);
+                    if (MarkdownDocumentSelection.RegisterLineBreaksBeforeFirstSegment(child, pendingLineBreaks))
+                        pendingLineBreaks = 0;
+                }
 
+                yield return inline;
                 continue;
             }
 
-            var segmentInlines = new InlineCollection();
-            while (index < inlines.Count && inlines[index] is not (LineBreak or InlineUIContainer))
+            var segmentInlines = new InlineCollection { inline };
+            while (index < source.Count && source[index] is not (LineBreak or InlineUIContainer))
             {
-                var inline = inlines[index];
-                inlines.RemoveAt(index);
-                segmentInlines.Add(inline);
+                segmentInlines.Add(source[index++]);
             }
 
             var selectableText = new MarkdownWrappingSelectableTextBlock
@@ -100,7 +131,7 @@ internal static class MarkdownSelectionNormalizer
             MarkdownDocumentSelection.RegisterSegment(selectableText, segmentFlowGroup, pendingLineBreaks);
             pendingLineBreaks = 0;
             SetInitialWrappingWidth(selectableText, context.AvailableWidth);
-            inlines.Insert(index, new InlineUIContainer(selectableText));
+            yield return new InlineUIContainer(selectableText);
         }
     }
 
@@ -279,7 +310,7 @@ internal static class MarkdownSelectionNormalizer
     }
 
     private static void IsolateScaledText(
-        InlineCollection inlines,
+        List<Inline> inlines,
         double baseFontSize,
         double availableWidth)
     {
@@ -324,13 +355,6 @@ internal static class MarkdownSelectionNormalizer
         return false;
     }
 
-    private static void LiftNestedInlineControls(InlineCollection inlines)
-    {
-        var flattened = new List<Inline>();
-        MoveAndLiftInlineControls(inlines, flattened);
-        inlines.AddRange(flattened);
-    }
-
     private static IReadOnlyList<Inline> SplitScaledSpan(Span span, double availableWidth)
     {
         var flattenedInlines = new List<Inline>();
@@ -360,10 +384,8 @@ internal static class MarkdownSelectionNormalizer
         InlineCollection source,
         ICollection<Inline> output)
     {
-        while (source.Count > 0)
+        foreach (var inline in source)
         {
-            var inline = source[0];
-            source.RemoveAt(0);
             if (inline is not Span nestedSpan || !ContainsInlineControl(nestedSpan.Inlines))
             {
                 output.Add(inline);
@@ -389,6 +411,8 @@ internal static class MarkdownSelectionNormalizer
 
             AddClonedSpan(output, nestedSpan, textInlines);
         }
+
+        source.Clear();
     }
 
     private static void AddClonedSpan(

@@ -4,6 +4,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ProMarkdown.Services;
 using Markdig.Syntax;
@@ -15,6 +16,11 @@ namespace ProMarkdown.Controls;
 
 public sealed class MarkdownTextBlock : SelectableTextBlock
 {
+    // Let consecutive navigation events settle, without delaying an isolated preview.
+    private static readonly TimeSpan PreviewReplacementDelay = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan PreviewBurstInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Identifies the <see cref="Markdown"/> property.</summary>
     public static readonly StyledProperty<string?> MarkdownProperty =
         AvaloniaProperty.Register<MarkdownTextBlock, string?>(nameof(Markdown));
 
@@ -68,8 +74,9 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
     private MarkdownEditorPreferences _editorPreferences = new();
     private IMarkdownImageLoader _imageLoader = DefaultMarkdownImageLoader.Instance;
     private MarkdownRenderResourceTracker? _renderResources;
-    private CancellationTokenSource? _renderCancellation;
-    private MarkdownRenderActivity? _renderActivity;
+    private MarkdownRenderSession? _render;
+    private (string Source, MarkdownRenderResult Result)? _preparedRender;
+    private long _lastPreviewRequest;
     private MarkdownRenderResult? _lastRenderResult;
     private MarkdownEditorSession? _activeEditorSession;
     private int _renderGeneration;
@@ -102,10 +109,97 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         BoundsProperty.Changed.AddClassHandler<MarkdownTextBlock>((control, _) => control.HandleBoundsChanged());
     }
 
+    /// <summary>
+    /// Gets or sets the Markdown source. Direct assignments and XAML binding changes build the
+    /// document synchronously on the UI thread. For large documents or frequent updates, use
+    /// <see cref="SetMarkdownAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// Changing the source cancels any pending render and updates <see cref="LastRenderResult"/>
+    /// before the setter returns. A null, empty, or whitespace-only value clears the document.
+    /// Image loading and other registered operations may continue afterward. Use
+    /// <see cref="IsRendering"/> or <see cref="RenderCompleted"/> to track them.
+    /// </remarks>
     public string? Markdown
     {
         get => GetValue(MarkdownProperty);
-        set => SetValue(MarkdownProperty, value);
+        set
+        {
+            CancelPendingReplacementIfUnchanged(value);
+            SetValue(MarkdownProperty, value);
+        }
+    }
+
+    /// <summary>
+    /// Sets the Markdown source asynchronously and waits for registered rendering work.
+    /// Call this method on the UI thread for large documents, live previews, or rapid navigation.
+    /// For synchronous updates or XAML binding, use <see cref="Markdown"/>.
+    /// </summary>
+    /// <param name="markdown">The new source. Null, empty, or whitespace-only text clears the document.</param>
+    /// <param name="cancellationToken">An optional token that cancels this request.</param>
+    /// <returns>
+    /// A task that completes when the control has applied the document and all registered operations,
+    /// such as image loading and diagram rendering, have finished. Layout and painting may still be pending.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The standard renderer parses in the background when all parser plugins support it and builds
+    /// visuals in batches on the UI thread. Clearing the document or replacing an active editor
+    /// builds the document synchronously.
+    /// </para>
+    /// <para>
+    /// The previous document stays visible during preparation. Once ready, the control updates
+    /// <see cref="Markdown"/> without removing its binding. Awaiting the task propagates preparation
+    /// errors. Canceling after the new document appears stops pending work and leaves it visible.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The method was called from outside the UI thread.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// The token was canceled, a newer render superseded this request, or the control was detached.
+    /// </exception>
+    public async Task SetMarkdownAsync(string? markdown, CancellationToken cancellationToken = default)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        MarkdownRenderSession? session = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(markdown) || _activeEditorSession is not null)
+            {
+                CancelPendingReplacementIfUnchanged(markdown);
+                SetCurrentValue(MarkdownProperty, markdown);
+                session = _render;
+            }
+            else
+            {
+                do
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    session = BeginRender(isAsync: true)
+                        ?? throw new OperationCanceledException("A newer render superseded this request.");
+                    await RenderPreviewAsync(markdown, session, cancellationToken);
+                }
+                while (!session.Published && session.RefreshRequested);
+            }
+
+            if (session is not null)
+                await session.WaitForCompletionAsync().WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (session is not null && ReferenceEquals(_render, session))
+                CancelRenderGeneration();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
+        }
+    }
+
+    private void CancelPendingReplacementIfUnchanged(string? value)
+    {
+        // Avalonia skips the change notification when the displayed source is reassigned.
+        if (_render is { IsPreparing: true } && string.Equals(Markdown, value, StringComparison.Ordinal))
+            CancelRenderGeneration();
     }
 
     public Uri? BaseUri
@@ -294,13 +388,21 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
     private void HandleMarkdownChanged()
     {
+        if (_preparedRender is { } prepared && _render is { IsPreparing: true } pending &&
+            string.Equals(Markdown, prepared.Source, StringComparison.Ordinal))
+        {
+            _preparedRender = null;
+            ApplyRender(prepared.Result, pending);
+            return;
+        }
+
         if (_activeEditorSession is not null)
         {
             CancelEdit(MarkdownEditCancellationReason.MarkdownChanged);
             return;
         }
 
-        RebuildMarkdown();
+        RenderSynchronously();
     }
 
     private void HandleEditingEnabledChanged()
@@ -597,91 +699,166 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
     private void RebuildMarkdown()
     {
+        if (_render is { IsPreparing: true } pending)
+        {
+            // Attachment, inherited styling or a controller change can invalidate a pending
+            // preview. Rebuild the requested source with the new options, not the old document.
+            pending.RefreshRequested = true;
+            return;
+        }
+
+        RenderSynchronously();
+    }
+
+    private void RenderSynchronously()
+    {
+        if (BeginRender(isAsync: false) is not { } session)
+            return;
+
+        try
+        {
+            var markdown = Markdown;
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                ApplyRender(MarkdownRenderResult.Empty(session.Resources), session, isEmpty: true);
+                return;
+            }
+
+            var result = RenderController.Render(new MarkdownRenderRequest
+            {
+                Markdown = markdown,
+                Context = CreateRenderContext(session)
+            });
+            ApplyRender(result, session);
+        }
+        catch
+        {
+            if (ReferenceEquals(_render, session))
+                CancelRenderGeneration();
+            throw;
+        }
+    }
+
+    private MarkdownRenderSession? BeginRender(bool isAsync)
+    {
         // An autosized parent may have allocated a tiny slot to the previous document. Let the
         // new content measure against the parent's offer before its next arrange slot is known.
         _arrangeSlotWidth = double.PositiveInfinity;
         ClearPendingLinkInteraction();
         ClearValue(CursorProperty);
-        CancelRenderGeneration();
-        var previousResources = _renderResources;
-        var resourceTracker = new MarkdownRenderResourceTracker();
-        var renderGeneration = unchecked(++_renderGeneration);
-        var renderCancellation = new CancellationTokenSource();
-        MarkdownRenderActivity? activity = null;
-        activity = new MarkdownRenderActivity(
-            () => CompleteRenderGeneration(renderGeneration, activity));
-        _renderCancellation = renderCancellation;
-        _renderActivity = activity;
-        SetIsRendering(true);
+        var generation = unchecked(++_renderGeneration);
+        CancelRenderGeneration(markIdle: false);
+        if (generation != _renderGeneration)
+            return null;
 
-        if (string.IsNullOrWhiteSpace(Markdown))
+        var session = new MarkdownRenderSession(generation, isAsync, CompleteRenderGeneration);
+        _render = session;
+        SetIsRendering(true);
+        return ReferenceEquals(_render, session) ? session : null;
+    }
+
+    private MarkdownRenderContext CreateRenderContext(MarkdownRenderSession session) => new()
+    {
+        BaseUri = BaseUri,
+        FontSize = FontSize,
+        FontFamily = FontFamily,
+        Foreground = Foreground,
+        TextWrapping = TextWrapping,
+        ThemePalette = ThemePalette ?? MarkdownThemePalette.Resolve(Foreground),
+        ImageOptions = ImageOptions,
+        ImageLoader = ImageLoader,
+        CancellationToken = session.Token,
+        AvailableWidth = ResolveAvailableWidth(LayoutWidth),
+        RenderGeneration = session.Generation,
+        ResourceTracker = session.Resources,
+        IsCurrentRender = IsCurrentRender,
+        BeginAsyncOperationCallback = session.Activity.Begin,
+        EditorState = CreateEditorState()
+    };
+
+    private async Task RenderPreviewAsync(string markdown, MarkdownRenderSession session, CancellationToken cancellationToken)
+    {
+        using var registration = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_render, session) && session.IsPreparing)
+                    CancelRenderGeneration();
+            }, DispatcherPriority.Send))
+            : default;
+
+        var now = Stopwatch.GetTimestamp();
+        var isBurst = _lastPreviewRequest != 0 &&
+            Stopwatch.GetElapsedTime(_lastPreviewRequest, now) < PreviewBurstInterval;
+        _lastPreviewRequest = now;
+
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        session.Token.ThrowIfCancellationRequested();
+        if (isBurst && LastParseResult is { OriginalMarkdown.Length: > 0 } previous &&
+            !ReferenceEquals(previous.OriginalMarkdown, markdown))
         {
-            _lastRenderResult = MarkdownRenderResult.Empty(resourceTracker);
-            _renderResources = resourceTracker;
-            Text = string.Empty;
-            Inlines = _lastRenderResult.Inlines;
-            previousResources?.Dispose();
-            MarkdownDocumentLayout.Refresh(this);
-            MarkdownDocumentSelection.Reset(this);
-            activity.Complete();
+            await Task.Delay(PreviewReplacementDelay, session.Token);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        session.Token.ThrowIfCancellationRequested();
+        session.RefreshRequested = false;
+        var context = CreateRenderContext(session);
+        var result = RenderController is MarkdownRenderController controller
+            ? await controller.RenderAsync(markdown, context)
+            : RenderController.Render(new MarkdownRenderRequest { Markdown = markdown, Context = context });
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            session.Token.ThrowIfCancellationRequested();
+            if (session.RefreshRequested)
+                return;
+
+            // Publish from the property handler so observers see the corresponding source
+            // map and inlines. SetCurrentValue preserves any existing binding.
+            _preparedRender = (markdown, result);
+            try
+            {
+                SetCurrentValue(MarkdownProperty, markdown);
+            }
+            finally
+            {
+                _preparedRender = null;
+            }
+
+            if (!session.Published)
+            {
+                // Reassigning the same text does not raise an Avalonia property change.
+                session.Token.ThrowIfCancellationRequested();
+                ApplyRender(result, session);
+            }
+        }
+        finally
+        {
+            if (!session.Published && !ReferenceEquals(result.ResourceTracker, session.Resources))
+                result.ResourceTracker.Dispose();
+        }
+    }
+
+    private void ApplyRender(MarkdownRenderResult result, MarkdownRenderSession session, bool isEmpty = false)
+    {
+        if (!ReferenceEquals(_render, session))
+        {
+            result.ResourceTracker.Dispose();
             return;
         }
 
-        var request = new MarkdownRenderRequest
-        {
-            Markdown = Markdown,
-            Context = new MarkdownRenderContext
-            {
-                BaseUri = BaseUri,
-                FontSize = FontSize,
-                FontFamily = FontFamily,
-                Foreground = Foreground,
-                TextWrapping = TextWrapping,
-                ThemePalette = ThemePalette ?? MarkdownThemePalette.Resolve(Foreground),
-                ImageOptions = ImageOptions,
-                ImageLoader = ImageLoader,
-                CancellationToken = renderCancellation.Token,
-                AvailableWidth = ResolveAvailableWidth(LayoutWidth),
-                RenderGeneration = renderGeneration,
-                ResourceTracker = resourceTracker,
-                IsCurrentRender = IsCurrentRender,
-                BeginAsyncOperationCallback = activity.Begin,
-                EditorState = CreateEditorState()
-            }
-        };
-
-        MarkdownRenderResult result;
-        try
-        {
-            result = RenderController.Render(request);
-        }
-        catch
-        {
-            activity.Dispose();
-            renderCancellation.Cancel();
-            renderCancellation.Dispose();
-            if (ReferenceEquals(_renderActivity, activity))
-            {
-                _renderActivity = null;
-                _renderCancellation = null;
-                SetIsRendering(false);
-            }
-            resourceTracker.Dispose();
-            throw;
-        }
-
-        if (!ReferenceEquals(result.ResourceTracker, resourceTracker))
-            resourceTracker.Dispose();
-
+        var previousResources = _renderResources;
+        session.Publish(result.ResourceTracker);
         _lastRenderResult = result;
-        Text = null;
-        Inlines = result.Inlines;
         _renderResources = result.ResourceTracker;
+        Text = isEmpty ? string.Empty : null;
+        Inlines = result.Inlines;
         previousResources?.Dispose();
         ConfigureTaskListCheckBoxes();
         MarkdownDocumentLayout.Refresh(this);
         MarkdownDocumentSelection.Reset(this);
-        activity.Complete();
+        session.Activity.Complete();
     }
 
     internal void NotifySelectionChanged()
@@ -723,35 +900,24 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         SetAndRaise(IsRenderingProperty, ref _isRendering, value);
     }
 
-    private void CompleteRenderGeneration(int generation, MarkdownRenderActivity? activity)
+    private void CompleteRenderGeneration(MarkdownRenderSession session)
     {
-        if (activity is null || generation != _renderGeneration || !ReferenceEquals(_renderActivity, activity))
+        if (!ReferenceEquals(_render, session))
             return;
+
+        session.Complete();
         SetIsRendering(false);
-        RenderCompleted?.Invoke(this, EventArgs.Empty);
+        if (ReferenceEquals(_render, session))
+            RenderCompleted?.Invoke(this, EventArgs.Empty);
     }
 
-    private void CancelRenderGeneration()
+    private void CancelRenderGeneration(bool markIdle = true)
     {
-        var activity = _renderActivity;
-        _renderActivity = null;
-        activity?.Dispose();
-
-        var cancellation = _renderCancellation;
-        _renderCancellation = null;
-        if (cancellation is not null)
-        {
-            try
-            {
-                cancellation.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            cancellation.Dispose();
-        }
-
-        SetIsRendering(false);
+        var session = _render;
+        _render = null;
+        session?.Dispose();
+        if (markIdle && _render is null)
+            SetIsRendering(false);
     }
 
     private async void CopySelection()
@@ -790,7 +956,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
     public MarkdownHitTestResult? HitTestMarkdown(Point point)
     {
-        if (_lastRenderResult is null)
+        if (_lastRenderResult is null || _render is { IsPreparing: true })
         {
             return null;
         }
@@ -814,7 +980,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
     {
         ArgumentNullException.ThrowIfNull(hitTestResult);
 
-        if (!IsEditingEnabled)
+        if (!IsEditingEnabled || _render is { IsPreparing: true })
         {
             return false;
         }
@@ -855,14 +1021,14 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
     private bool IsCurrentRender(int renderGeneration)
     {
-        return renderGeneration == _renderGeneration;
+        return _render?.Generation == renderGeneration;
     }
 
     internal void ReleaseNestedRenderGeneration()
     {
-        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        if (!Dispatcher.UIThread.CheckAccess())
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(ReleaseNestedRenderGeneration);
+            Dispatcher.UIThread.Post(ReleaseNestedRenderGeneration);
             return;
         }
 
@@ -1058,7 +1224,8 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
         public bool CanExecute(object? parameter)
         {
-            if (parameter is not CheckBox checkBox ||
+            if (owner._render is { IsPreparing: true } ||
+                parameter is not CheckBox checkBox ||
                 !MarkdownTaskListNormalizer.IsInteractive(checkBox) ||
                 _source is not { } source ||
                 !MarkdownTaskListNormalizer.TryCreateToggleRequest(
@@ -1091,7 +1258,8 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
 
         public void Execute(object? parameter)
         {
-            if (parameter is not CheckBox checkBox ||
+            if (owner._render is { IsPreparing: true } ||
+                parameter is not CheckBox checkBox ||
                 _source is not { } source ||
                 !MarkdownTaskListNormalizer.TryCreateToggleRequest(
                     owner.Markdown ?? string.Empty,
