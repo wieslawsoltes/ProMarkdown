@@ -27,11 +27,10 @@ internal static partial class MarkdownSourceEditing
 
     public static string NormalizeLineEndings(string? text)
     {
-        return string.IsNullOrEmpty(text)
-            ? string.Empty
-            : text
-                .Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Replace('\r', '\n');
+        if (text is null || !text.Contains('\r'))
+            return text ?? string.Empty;
+
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
     public static string NormalizeBlockText(string? text)
@@ -114,25 +113,42 @@ internal static partial class MarkdownSourceEditing
         }
 
         var trimmed = languageHint.Trim();
-        var separatorIndex = trimmed.IndexOfAny([' ', '\t', ',', ';', '{', '(']);
+        var separatorIndex = trimmed.AsSpan().IndexOfAny(" \t,;{(");
         var normalized = separatorIndex >= 0 ? trimmed[..separatorIndex] : trimmed;
         return normalized.Trim().Trim('.').ToLowerInvariant();
     }
 
     public static string ResolveCodeFenceDelimiter(string code)
     {
-        var normalized = NormalizeLineEndings(code);
-        return normalized.Contains("```", StringComparison.Ordinal) ? "~~~~" : "```";
+        if (!code.Contains("```", StringComparison.Ordinal))
+            return "```";
+
+        const string fallback = "~~~~";
+        var first = code.IndexOf(fallback, StringComparison.Ordinal);
+        if (first < 0)
+            return fallback;
+
+        // Include the first candidate's whole line prefix to distinguish inline tildes.
+        var start = code.AsSpan(0, first).LastIndexOf('\n') + 1;
+        var end = code.LastIndexOf('~') + 1;
+        var width = fallback.Length;
+        foreach (var line in code.AsSpan(start, end - start).EnumerateLines())
+        {
+            var content = line.TrimStart();
+            var run = content.Length - content.TrimStart('~').Length;
+            if (run >= width)
+                width = run + 1;
+        }
+
+        return width == fallback.Length ? fallback : new string('~', width);
     }
 
-    public static string BuildCodeFence(string languageHint, string code)
+    public static string BuildCodeFence(string? languageHint, string? code)
     {
         var normalizedCode = NormalizeBlockText(code);
         var normalizedLanguage = NormalizeLanguageHint(languageHint);
         var fence = ResolveCodeFenceDelimiter(normalizedCode);
-        return string.IsNullOrWhiteSpace(normalizedLanguage)
-            ? $"{fence}\n{normalizedCode}\n{fence}"
-            : $"{fence}{normalizedLanguage}\n{normalizedCode}\n{fence}";
+        return string.Concat(fence, normalizedLanguage, "\n", normalizedCode, "\n", fence);
     }
 
     public static string BuildBlockInsertionReplacement(

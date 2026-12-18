@@ -360,30 +360,9 @@ internal sealed class TextMateCodeBlockRenderingPlugin : IMarkdownBlockRendering
         return MermaidLanguageAliases.Contains(MarkdownCodeBlockRendering.NormalizeLanguageHint(languageHint));
     }
 
-    internal static string NormalizeCode(string code)
-    {
-        return code
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .TrimEnd('\n');
-    }
-
-    internal static string NormalizeLanguageHint(string? languageHint)
-    {
-        if (string.IsNullOrWhiteSpace(languageHint))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = languageHint.Trim();
-        var separatorIndex = trimmed.IndexOfAny([' ', '\t', ',', ';', '{', '(']);
-        var normalized = separatorIndex >= 0 ? trimmed[..separatorIndex] : trimmed;
-        return normalized.Trim().Trim('.').ToLowerInvariant();
-    }
-
     internal static string FormatLanguageLabel(string? languageHint)
     {
-        return NormalizeLanguageHint(languageHint) switch
+        return MarkdownCodeBlockRendering.NormalizeLanguageHint(languageHint) switch
         {
             "axaml" => "AXAML",
             "c#" or "cs" or "csharp" => "C#",
@@ -674,7 +653,7 @@ internal sealed class TextMateCodeBlockEditorPlugin : IMarkdownEditorPlugin
         }
 
         var languageTextBox = MarkdownEditorUiFactory.CreateTextEditor(
-            codeBlock is FencedCodeBlock fencedCode ? TextMateCodeBlockRenderingPlugin.NormalizeLanguageHint(fencedCode.Info) : string.Empty,
+            codeBlock is FencedCodeBlock fencedCode ? MarkdownCodeBlockRendering.NormalizeLanguageHint(fencedCode.Info) : string.Empty,
             acceptsReturn: false,
             minHeight: 40);
         languageTextBox.Width = 180;
@@ -685,7 +664,7 @@ internal sealed class TextMateCodeBlockEditorPlugin : IMarkdownEditorPlugin
 
         var editor = new TextEditor
         {
-            Text = TextMateCodeBlockRenderingPlugin.NormalizeCode(codeBlock.Lines.ToString()),
+            Text = MarkdownCodeBlockRendering.NormalizeCode(codeBlock.Lines.ToString()),
             FontFamily = MonospaceFamily,
             FontSize = Math.Max(context.RenderContext.FontSize - 1, 12),
             ShowLineNumbers = true,
@@ -742,7 +721,7 @@ internal sealed class TextMateCodeBlockEditorPlugin : IMarkdownEditorPlugin
             body.Children.Add(MarkdownEditorUiFactory.CreateInfoText("Edit the code fence with AvaloniaEdit + TextMate highlighting and apply the generated fenced block back into the markdown source."));
         }
 
-        string BuildCurrentMarkdown() => BuildCodeFence(languageTextBox.Text ?? string.Empty, editor.Text ?? string.Empty);
+        string BuildCurrentMarkdown() => MarkdownCodeBlockRendering.BuildCodeFence(languageTextBox.Text, editor.Text);
 
         body.Children.Add(settingsRow);
         body.Children.Add(new Border
@@ -763,16 +742,6 @@ internal sealed class TextMateCodeBlockEditorPlugin : IMarkdownEditorPlugin
             context.CancelEdit,
             editor,
             buildBlockMarkdownForActions: BuildCurrentMarkdown);
-    }
-
-    private static string BuildCodeFence(string languageHint, string code)
-    {
-        var normalizedCode = TextMateCodeBlockRenderingPlugin.NormalizeCode(code);
-        var normalizedLanguage = TextMateCodeBlockRenderingPlugin.NormalizeLanguageHint(languageHint);
-        var fence = normalizedCode.Contains("```", StringComparison.Ordinal) ? "~~~~" : "```";
-        return string.IsNullOrWhiteSpace(normalizedLanguage)
-            ? $"{fence}\n{normalizedCode}\n{fence}"
-            : $"{fence}{normalizedLanguage}\n{normalizedCode}\n{fence}";
     }
 
     private sealed class DelegateDisposable(Action dispose) : IDisposable
