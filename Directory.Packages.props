@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AvaloniaVersion>12.2.1</AvaloniaVersion>
-    <MermaiderVersion>0.20.0</MermaiderVersion>
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
+    <MermaiderVersion>0.20.2</MermaiderVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,7 +22,7 @@
     <PackageVersion Include="ProTest.Avalonia.Headless.XUnit.v4" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.1" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="TextMateSharp.Grammars" Version="3.0.1" />
+    <PackageVersion Include="TextMateSharp.Grammars" Version="3.0.2" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>

@@ -50,11 +50,14 @@ Each CLR property below has a corresponding public styled- or direct-property id
 ### Methods
 
 ```csharp
+Task SetMarkdownAsync(string? markdown, CancellationToken cancellationToken = default);
 MarkdownHitTestResult? HitTestMarkdown(Point point);
 bool TryBeginEdit(Point point);
 bool TryBeginEdit(MarkdownHitTestResult hitTestResult);
 void CancelEdit();
 ```
+
+Call `SetMarkdownAsync` on the UI thread. The returned task tracks this request through its registered operations, propagates render errors, and is canceled on replacement, detachment or caller cancellation. Direct `Markdown` assignments and changes from bindings remain synchronous.
 
 ### Events
 
@@ -65,7 +68,7 @@ event EventHandler? SelectionChanged;
 event EventHandler? RenderCompleted;
 ```
 
-`SelectionChanged` is raised for document-wide selection changes, including selection spanning rich block controls. `RenderCompleted` is raised after synchronous rendering and every asynchronous operation registered for the active generation have completed. Replaced or detached generations are canceled and cannot complete the current generation.
+`SelectionChanged` is raised for document-wide selection changes, including selection spanning rich block controls. `RenderCompleted` is raised after the active render and its registered operations complete. Canceled or failed preparations do not raise it.
 
 ## MarkdownSelection
 

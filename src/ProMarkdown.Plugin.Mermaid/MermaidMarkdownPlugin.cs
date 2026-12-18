@@ -74,6 +74,8 @@ internal sealed class MermaidParserPlugin : IMarkdownParserPlugin
 {
     public int Order => -100;
 
+    public bool SupportsBackgroundParsing => true;
+
     public void Configure(MarkdownPipelineBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

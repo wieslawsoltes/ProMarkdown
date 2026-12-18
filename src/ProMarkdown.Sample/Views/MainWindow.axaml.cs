@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Notifications;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
     private readonly TextMate.Installation _textMateInstallation;
     private readonly RegistryOptions _editorRegistryOptions = new(ThemeName.LightPlus);
     private readonly EditorHoverHighlightRenderer _editorHoverHighlightRenderer = new();
+    private readonly WindowNotificationManager _previewNotifications;
     private MarkdownSourceSpan _hoveredSourceSpan = MarkdownSourceSpan.Empty;
     private bool _isSyncingFromPreviewEdit;
 
@@ -72,6 +74,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureNativeMenu();
+        _previewNotifications = new WindowNotificationManager(this) { MaxItems = 1 };
 
         Editor.TextArea.Options.IndentationSize = 2;
         Editor.TextArea.Options.ConvertTabsToSpaces = true;
@@ -101,11 +104,8 @@ public partial class MainWindow : Window
         PreviewHost.AddHandler(InputElement.PointerPressedEvent, OnPreviewHostPointerPressed, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
         PreviewHost.PointerExited += OnPreviewHostPointerExited;
         PreviewScrollViewer.ScrollChanged += OnPreviewScrolled;
-        Editor.Text = DefaultMarkdownDocument;
-        UpdatePreviewBaseUri();
-        Preview.Markdown = Editor.Text;
+        NewDocument();
         RefreshFoldings();
-        UpdateWindowTitle();
 
         Closed += OnWindowClosed;
     }
@@ -174,19 +174,28 @@ public partial class MainWindow : Window
         NativeMenu.SetMenu(this, rootMenu);
     }
 
-    private void OnEditorTextChanged(object? sender, EventArgs eventArgs)
+    private async void OnEditorTextChanged(object? sender, EventArgs eventArgs)
     {
-        if (_isSyncingFromPreviewEdit)
-        {
-            _foldingTimer.Stop();
-            _foldingTimer.Start();
-            return;
-        }
-
-        Preview.Markdown = Editor.Text;
-        ClearPreviewHover();
         _foldingTimer.Stop();
         _foldingTimer.Start();
+        if (_isSyncingFromPreviewEdit)
+            return;
+
+        ClearPreviewHover();
+        var render = Preview.SetMarkdownAsync(Editor.Text);
+        try
+        {
+            await render;
+        }
+        catch (OperationCanceledException) when (render.IsCanceled)
+        {
+            // A newer edit or closing the window superseded this preview.
+        }
+        catch (Exception error) when (render.IsFaulted && error is not (OutOfMemoryException or AccessViolationException))
+        {
+            System.Diagnostics.Trace.TraceError("Markdown preview failed. {0}", error);
+            _previewNotifications.Show(new Notification("Couldn’t update the preview", error.Message, NotificationType.Error));
+        }
     }
 
     private void OnPreviewHostPointerMoved(object? sender, PointerEventArgs eventArgs)
@@ -414,10 +423,7 @@ public partial class MainWindow : Window
 
     private void NewDocument()
     {
-        _currentFilePath = null;
-        UpdatePreviewBaseUri();
-        Editor.Text = DefaultMarkdownDocument;
-        UpdateWindowTitle();
+        SetDocument(null, DefaultMarkdownDocument);
     }
 
     private async Task OpenDocumentAsync()
@@ -437,9 +443,15 @@ public partial class MainWindow : Window
 
         var path = file.Path.LocalPath;
         var markdown = await File.ReadAllTextAsync(path);
+        SetDocument(path, markdown);
+    }
+
+    private void SetDocument(string? path, string markdown)
+    {
         _currentFilePath = path;
-        UpdatePreviewBaseUri();
+        // Queue the replacement first so changing directories does not rerender the old document.
         Editor.Text = markdown;
+        UpdatePreviewBaseUri();
         UpdateWindowTitle();
     }
 
@@ -502,6 +514,7 @@ public partial class MainWindow : Window
 
     private void OnWindowClosed(object? sender, EventArgs eventArgs)
     {
+        Editor.TextChanged -= OnEditorTextChanged;
         _foldingTimer.Stop();
         PreviewScrollViewer.ScrollChanged -= OnPreviewScrolled;
         ClearPreviewHover();
@@ -821,7 +834,7 @@ public partial class MainWindow : Window
 
         ## Animated Mermaid
 
-        The request-flow and chart demos use `Mermaider.Animate`'s own `animate` extension. For a static preview in Mermaid Live, paste only the diagram above the `animate` block. [Mermaider animation syntax](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#the-score) · [Mermaid Live Editor](https://mermaid.live/)
+        The request-flow and chart demos use `Mermaider.Animate`'s own `animate` extension. For a static preview in Mermaid Live, paste only the diagram above the `animate` block. [Mermaider animation syntax](https://github.com/nullean/mermaider/blob/0.20.2/src/Mermaider.Animate/README.md#the-score) · [Mermaid Live Editor](https://mermaid.live/)
 
         Play the request flow, or choose an ending to see how it handles a database timeout. Use the step buttons to jump between captions.
 
@@ -845,7 +858,7 @@ public partial class MainWindow : Window
 
         ## Animated Mermaid chart
 
-        Scroll this chart through the preview or move the slider to see Tuesday's order count rise. This demo uses Mermaider's `animate scrub` mode. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.0/src/Mermaider.Animate/README.md#playback)
+        Scroll this chart through the preview or move the slider to see Tuesday's order count rise. This demo uses Mermaider's `animate scrub` mode. [Mermaider playback modes](https://github.com/nullean/mermaider/blob/0.20.2/src/Mermaider.Animate/README.md#playback)
 
         ```mermaid
         xychart-beta

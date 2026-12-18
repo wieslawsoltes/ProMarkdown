@@ -100,41 +100,69 @@ public sealed class MarkdownInlineRenderingService : IMarkdownInlineRenderingSer
 
     public MarkdownRenderResult Render(MarkdownParseResult parseResult, MarkdownRenderContext context)
     {
-        var renderedInlines = new InlineCollection();
-        var state = new RenderState(
+        var state = CreateRenderState(parseResult, context);
+        RenderBlockSequence(parseResult.Document, state, lineBreaksBetweenBlocks: 2);
+        return FinishRender(state);
+    }
+
+    internal async Task<MarkdownRenderResult> RenderAsync(MarkdownParseResult parseResult, MarkdownRenderContext context)
+    {
+        var state = CreateRenderState(parseResult, context);
+        var document = parseResult.Document;
+        var slice = Stopwatch.GetTimestamp();
+        for (var index = 0; index < document.Count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            RenderSequenceBlock(document[index], state, index, lineBreaksBetweenBlocks: 2);
+
+            // Controls and rendering plugins have UI affinity. Let input and newer requests
+            // run between batches, keeping the partial inline tree detached until it is ready.
+            if (Stopwatch.GetElapsedTime(slice) >= MarkdownRenderController.UiBatchDuration)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                slice = Stopwatch.GetTimestamp();
+            }
+        }
+
+        context.CancellationToken.ThrowIfCancellationRequested();
+        return FinishRender(state);
+    }
+
+    private RenderState CreateRenderState(MarkdownParseResult parseResult, MarkdownRenderContext context) =>
+        new(
             parseResult,
             context,
-            renderedInlines,
+            new InlineCollection(),
             quoteDepth: 0,
             listDepth: 0,
             _blockRenderingPlugins,
             _inlineRenderingPlugins,
             sourceObject: null);
 
-        RenderBlockSequence(parseResult.Document, state, lineBreaksBetweenBlocks: 2);
+    private static MarkdownRenderResult FinishRender(RenderState state)
+    {
         RenderDeferredMetadataSections(state);
-        TrimTrailingLineBreaks(renderedInlines);
+        TrimTrailingLineBreaks(state.Output);
 
         return new MarkdownRenderResult(
-            renderedInlines,
-            context.ResourceTracker,
-            parseResult,
-            MarkdownRenderMapBuilder.Build(renderedInlines));
+            state.Output,
+            state.Options.ResourceTracker,
+            state.ParseResult,
+            MarkdownRenderMapBuilder.Build(state.Output));
     }
 
     private static void RenderBlockSequence(ContainerBlock container, RenderState state, int lineBreaksBetweenBlocks)
     {
-        var first = true;
-        foreach (var block in container)
-        {
-            if (!first)
-            {
-                AppendLineBreaks(state.Output, lineBreaksBetweenBlocks, state.SourceObject);
-            }
+        for (var index = 0; index < container.Count; index++)
+            RenderSequenceBlock(container[index], state, index, lineBreaksBetweenBlocks);
+    }
 
-            RenderBlock(block, state);
-            first = false;
-        }
+    private static void RenderSequenceBlock(Block block, RenderState state, int index, int lineBreaksBetweenBlocks)
+    {
+        if (index != 0)
+            AppendLineBreaks(state.Output, lineBreaksBetweenBlocks, state.SourceObject);
+
+        RenderBlock(block, state);
     }
 
     private static void RenderBlock(Block block, RenderState state)

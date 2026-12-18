@@ -31,6 +31,9 @@ public sealed class TextMateMarkdownPlugin : IMarkdownPlugin
 
 internal sealed class TextMateCodeBlockRenderingPlugin : IMarkdownBlockRenderingPlugin
 {
+    // Keep only the most recent compiled grammar on this renderer. Line state belongs to a fence.
+    private (string Scope, TextMateThemeResources Theme, IGrammar? Grammar)? _lastGrammar;
+
     private static readonly BalancedBracketSelectors EmptyBalancedBracketSelectors = new([], []);
     private static readonly IReadOnlyDictionary<string, SemanticForegroundKind> SemanticColors =
         new Dictionary<string, SemanticForegroundKind>(StringComparer.OrdinalIgnoreCase)
@@ -147,7 +150,7 @@ internal sealed class TextMateCodeBlockRenderingPlugin : IMarkdownBlockRendering
             return false;
         }
 
-        var lineCount = string.IsNullOrEmpty(code) ? 0 : code.Split('\n', StringSplitOptions.None).Length;
+        var lineCount = code.Length == 0 ? 0 : code.AsSpan().Count('\n') + 1;
         var palette = context.RenderContext.ThemePalette ??
                       MarkdownThemePalette.Resolve(context.RenderContext.Foreground);
         var codeSurface = MarkdownCodeBlockRendering.CreateSurface(
@@ -163,11 +166,17 @@ internal sealed class TextMateCodeBlockRenderingPlugin : IMarkdownBlockRendering
         return true;
     }
 
-    private static InlineCollection? TokenizeCode(string code, string grammarScope, MarkdownRenderContext renderContext)
+    private InlineCollection? TokenizeCode(string code, string grammarScope, MarkdownRenderContext renderContext)
     {
         var palette = renderContext.ThemePalette ?? MarkdownThemePalette.Resolve(renderContext.Foreground);
         var theme = palette.IsDark ? DarkTheme : LightTheme;
-        var grammar = TryCreateGrammar(grammarScope, theme);
+        if (_lastGrammar is not { } cached || cached.Scope != grammarScope || !ReferenceEquals(cached.Theme, theme))
+        {
+            cached = (grammarScope, theme, TryCreateGrammar(grammarScope, theme));
+            _lastGrammar = cached;
+        }
+
+        var grammar = cached.Grammar;
         if (grammar is null)
         {
             return null;

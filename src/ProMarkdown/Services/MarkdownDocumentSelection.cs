@@ -436,6 +436,7 @@ internal sealed class MarkdownDocumentSelection
         private readonly HashSet<INotifyCollectionChanged> _observedCollections = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<Visual, Transform> _observedTransforms = new(ReferenceEqualityComparer.Instance);
         private readonly List<SelectableTextBlock> _selectedControls = [];
+        private List<SegmentCandidate>? _selectionControls;
         private IReadOnlyList<Segment>? _segments;
         private SelectionPoint? _lastSelectionStart;
         private SelectionPoint? _lastSelectionEnd;
@@ -482,7 +483,8 @@ internal sealed class MarkdownDocumentSelection
             _owner.DetachedFromVisualTree += OnDetachedFromVisualTree;
         }
 
-        public bool CanCopy => GetSegments().Any(segment => segment.Control.SelectionStart != segment.Control.SelectionEnd);
+        public bool CanCopy => GetSelectionControls().Exists(static item =>
+            item.Control.SelectionStart != item.Control.SelectionEnd);
 
         public int SegmentSnapshotVersion => _segmentSnapshotVersion;
 
@@ -525,7 +527,7 @@ internal sealed class MarkdownDocumentSelection
             ClearActiveSelectionCoordinates();
             _owner.ClearSelection();
             SynchronizeSelectionBrushes();
-            foreach (var segment in GetSegments())
+            foreach (var segment in GetSelectionControls())
                 segment.Control.ClearSelection();
 
             _press = null;
@@ -614,7 +616,7 @@ internal sealed class MarkdownDocumentSelection
         {
             var selectionBrush = _owner.SelectionBrush;
             var selectionForegroundBrush = _owner.SelectionForegroundBrush;
-            foreach (var segment in GetSegments())
+            foreach (var segment in GetSelectionControls())
             {
                 if (segment.Control.SelectionBrush is null ||
                     ReferenceEquals(segment.Control.SelectionBrush, _synchronizedSelectionBrush))
@@ -690,17 +692,8 @@ internal sealed class MarkdownDocumentSelection
                 : result.Replace("\n", Environment.NewLine, StringComparison.Ordinal);
         }
 
-        public bool HasDocumentText()
-        {
-            var segments = GetSegments();
-            for (var index = 0; index < segments.Count; index++)
-            {
-                if (HasSourceText(segments[index].Control))
-                    return true;
-            }
-
-            return false;
-        }
+        public bool HasDocumentText() =>
+            GetSelectionControls().Exists(static item => HasSourceText(item.Control));
 
         public void SelectRange(
             SelectableTextBlock anchorControl,
@@ -1293,6 +1286,21 @@ internal sealed class MarkdownDocumentSelection
             _autoScrollTimer = null;
         }
 
+        // Brush/command updates need the visible controls, but reading TextLayout here would
+        // shape every paragraph before the parent has supplied its first measure constraint.
+        private List<SegmentCandidate> GetSelectionControls()
+        {
+            if (_selectionControls is null)
+            {
+                var controls = new List<SegmentCandidate>();
+                AppendInlineSegmentControls(_owner, _owner.Inlines, null, controls, _owner.IsVisible);
+                _selectionControls = controls;
+                _topologyInvalidated = false;
+            }
+
+            return _selectionControls;
+        }
+
         private IReadOnlyList<Segment> GetSegments()
         {
             if (_segments is not null)
@@ -1302,7 +1310,8 @@ internal sealed class MarkdownDocumentSelection
                 ClearTopologySubscriptions();
 
             var candidates = new List<SegmentCandidate>();
-            AppendInlineSegmentControls(_owner, _owner.Inlines, default, candidates, _owner.IsVisible);
+            AppendInlineSegmentControls(_owner, _owner.Inlines, new Point(), candidates, _owner.IsVisible);
+            _selectionControls = candidates;
             var seen = new HashSet<SelectableTextBlock>();
             var segments = new List<Segment>();
 
@@ -1312,7 +1321,6 @@ internal sealed class MarkdownDocumentSelection
                 if (!seen.Add(control))
                     continue;
 
-                RegisterSegment(control);
                 var length = GetTextLength(control);
 
                 if (length > 0)
@@ -1363,7 +1371,7 @@ internal sealed class MarkdownDocumentSelection
         private void AppendInlineSegmentControls(
             TextBlock textBlock,
             InlineCollection? inlines,
-            Point textBlockOrigin,
+            Point? textBlockOrigin,
             ICollection<SegmentCandidate> candidates,
             bool ancestorsVisible)
         {
@@ -1385,7 +1393,7 @@ internal sealed class MarkdownDocumentSelection
         private void AppendInlineSegmentControls(
             TextBlock textBlock,
             InlineCollection inlines,
-            Point textBlockOrigin,
+            Point? textBlockOrigin,
             ICollection<SegmentCandidate> candidates,
             bool ancestorsVisible,
             ref int textPosition)
@@ -1411,10 +1419,14 @@ internal sealed class MarkdownDocumentSelection
                             ref textPosition);
                         break;
                     case InlineUIContainer { Child: { } child }:
-                        var inlineBounds = textBlock.TextLayout.HitTestTextPosition(textPosition);
-                        var childOrigin = textBlockOrigin + new Vector(
-                            textBlock.Padding.Left + inlineBounds.X,
-                            textBlock.Padding.Top + inlineBounds.Y);
+                        Point? childOrigin = null;
+                        if (textBlockOrigin is { } origin)
+                        {
+                            var inlineBounds = textBlock.TextLayout.HitTestTextPosition(textPosition);
+                            childOrigin = origin + new Vector(
+                                textBlock.Padding.Left + inlineBounds.X,
+                                textBlock.Padding.Top + inlineBounds.Y);
+                        }
                         AppendSegmentControls(child, childOrigin, candidates, ancestorsVisible);
                         textPosition++;
                         break;
@@ -1424,7 +1436,7 @@ internal sealed class MarkdownDocumentSelection
 
         private void AppendSegmentControls(
             Control control,
-            Point origin,
+            Point? origin,
             ICollection<SegmentCandidate> candidates,
             bool ancestorsVisible)
         {
@@ -1432,7 +1444,10 @@ internal sealed class MarkdownDocumentSelection
             var isVisible = ancestorsVisible && control.IsVisible;
 
             if (isVisible && control is SelectableTextBlock selectable and not MarkdownTextBlock)
-                candidates.Add(new SegmentCandidate(selectable, origin));
+            {
+                RegisterSegment(selectable);
+                candidates.Add(new SegmentCandidate(selectable, origin.GetValueOrDefault()));
+            }
 
             if (control is TextBlock { Inlines: { } inlines })
                 AppendInlineSegmentControls((TextBlock)control, inlines, origin, candidates, isVisible);
@@ -1541,6 +1556,7 @@ internal sealed class MarkdownDocumentSelection
 
         private void ClearTopologySubscriptions()
         {
+            _selectionControls = null;
             foreach (var transform in _observedTransforms.Values)
                 transform.Changed -= OnObservedTransformChanged;
             _observedTransforms.Clear();
