@@ -135,26 +135,14 @@ public static class MarkdownCodeBlockRendering
             request => CreateHitTestResult(request, block, headerBorder, bodyBorder, codeText, lineHitTargets));
     }
 
-    public static string NormalizeCode(string? code)
-    {
-        return (code ?? string.Empty)
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .TrimEnd('\n');
-    }
+    /// <summary>Builds a Markdown code block with a delimiter that cannot close inside the normalized body.</summary>
+    public static string BuildCodeFence(string? languageHint, string? code) =>
+        MarkdownSourceEditing.BuildCodeFence(languageHint, code);
 
-    public static string NormalizeLanguageHint(string? languageHint)
-    {
-        if (string.IsNullOrWhiteSpace(languageHint))
-        {
-            return string.Empty;
-        }
+    public static string NormalizeCode(string? code) => MarkdownSourceEditing.NormalizeBlockText(code);
 
-        var trimmed = languageHint.Trim();
-        var separatorIndex = trimmed.IndexOfAny([' ', '\t', ',', ';', '{', '(']);
-        var normalized = separatorIndex >= 0 ? trimmed[..separatorIndex] : trimmed;
-        return normalized.Trim().Trim('.').ToLowerInvariant();
-    }
+    public static string NormalizeLanguageHint(string? languageHint) =>
+        MarkdownSourceEditing.NormalizeLanguageHint(languageHint);
 
     public static string FormatLanguageLabel(string? languageHint)
     {

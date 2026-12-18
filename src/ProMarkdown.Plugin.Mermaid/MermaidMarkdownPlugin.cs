@@ -241,14 +241,6 @@ internal static class MermaidSyntax
         return true;
     }
 
-    public static string NormalizeCode(string source)
-    {
-        return source
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .TrimEnd('\n');
-    }
-
     private static bool IsMermaidLanguage(string? languageHint)
     {
         return MermaidLanguageAliases.Contains(NormalizeDescriptor(languageHint));
@@ -294,7 +286,7 @@ internal sealed class MermaidDiagramBlockRenderingPlugin(
             return false;
         }
 
-        var diagramSource = MermaidSyntax.NormalizeCode(mermaidBlock.Lines.ToString());
+        var diagramSource = MarkdownCodeBlockRendering.NormalizeCode(mermaidBlock.Lines.ToString());
         var palette = context.RenderContext.ThemePalette ??
                       MarkdownThemePalette.Resolve(context.RenderContext.Foreground);
         var control = new MermaidDiagramControl(
@@ -356,7 +348,7 @@ internal sealed class MermaidDiagramEditorPlugin(
             return null;
         }
 
-        var sourceText = MermaidSyntax.NormalizeCode(mermaidBlock.Lines.ToString());
+        var sourceText = MarkdownCodeBlockRendering.NormalizeCode(mermaidBlock.Lines.ToString());
         var palette = context.RenderContext.ThemePalette ??
                       MarkdownThemePalette.Resolve(context.RenderContext.Foreground);
         var textBox = MarkdownEditorUiFactory.CreateCodeEditor(sourceText);
@@ -410,12 +402,8 @@ internal sealed class MermaidDiagramEditorPlugin(
             buildBlockMarkdownForActions: BuildCurrentMarkdown);
     }
 
-    internal static string BuildMermaidFence(string source)
-    {
-        var normalized = MermaidSyntax.NormalizeCode(source);
-        var fence = normalized.Contains("```", StringComparison.Ordinal) ? "~~~~" : "```";
-        return $"{fence}mermaid\n{normalized}\n{fence}";
-    }
+    internal static string BuildMermaidFence(string source) =>
+        MarkdownCodeBlockRendering.BuildCodeFence("mermaid", source);
 }
 
 internal sealed class MermaidEditorPreviewController : IDisposable
@@ -491,7 +479,7 @@ internal sealed class MermaidEditorPreviewController : IDisposable
 
         var next = new MermaidDiagramControl(
             _renderer,
-            MermaidSyntax.NormalizeCode(_textBox.Text ?? string.Empty),
+            MarkdownCodeBlockRendering.NormalizeCode(_textBox.Text),
             _palette,
             _fontFamily,
             _fontSize,

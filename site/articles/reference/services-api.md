@@ -177,10 +177,11 @@ The complete-document operations do not modify the active selection.
 
 ## MarkdownCodeBlockRendering
 
-Shared code-surface helpers for rendering plugins.
+Shared helpers for code rendering and editing plugins. `BuildCodeFence` normalizes the language and body, then chooses a delimiter that cannot close on a line of the body. It uses three backticks by default. When the body contains three consecutive backticks, it uses at least four tildes and exceeds every leading tilde run after indentation.
 
 ```csharp
 public static IBrush DefaultCodeTextForeground { get; }
+public static string BuildCodeFence(string? languageHint, string? code);
 public static string NormalizeCode(string? code);
 public static string NormalizeLanguageHint(string? languageHint);
 public static string FormatLanguageLabel(string? languageHint);

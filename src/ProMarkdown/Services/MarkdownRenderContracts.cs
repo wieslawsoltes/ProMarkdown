@@ -481,13 +481,17 @@ public readonly record struct MarkdownSourceSpan(int Start, int Length)
 {
     public static MarkdownSourceSpan Empty { get; } = new(-1, 0);
 
-    public int End => Length > 0 ? Start + Length - 1 : Start;
+    private long Limit => (long)Start + Length;
 
-    public int EndExclusive => Length > 0 ? Start + Length : Start;
+    /// <summary>Gets the inclusive endpoint, capped at <see cref="int.MaxValue"/>.</summary>
+    public int End => Length > 0 ? (int)Math.Min(Limit - 1, int.MaxValue) : Start;
+
+    /// <summary>Gets the exclusive endpoint, capped at <see cref="int.MaxValue"/>.</summary>
+    public int EndExclusive => Length > 0 ? (int)Math.Min(Limit, int.MaxValue) : Start;
 
     public bool IsEmpty => Start < 0 || Length <= 0;
 
-    public bool Contains(int position) => !IsEmpty && position >= Start && position < EndExclusive;
+    public bool Contains(int position) => !IsEmpty && position >= Start && position < Limit;
 
     public string Slice(string sourceText)
     {

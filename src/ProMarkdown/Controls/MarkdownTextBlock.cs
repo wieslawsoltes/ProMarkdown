@@ -773,7 +773,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         ResourceTracker = session.Resources,
         IsCurrentRender = IsCurrentRender,
         BeginAsyncOperationCallback = session.Activity.Begin,
-        EditorState = CreateEditorState()
+        EditorState = IsEditingEnabled ? CreateEditorState(session) : null
     };
 
     private async Task RenderPreviewAsync(string markdown, MarkdownRenderSession session, CancellationToken cancellationToken)
@@ -980,7 +980,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
     {
         ArgumentNullException.ThrowIfNull(hitTestResult);
 
-        if (!IsEditingEnabled || _render is { IsPreparing: true })
+        if (!CanBeginEdit(hitTestResult))
         {
             return false;
         }
@@ -991,7 +991,8 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
             Preferences = EditorPreferences
         });
 
-        if (session is null)
+        // Resolving a target calls user code, which may have replaced the document.
+        if (session is null || !CanBeginEdit(hitTestResult))
         {
             return false;
         }
@@ -1000,6 +1001,11 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         RebuildMarkdown();
         return true;
     }
+
+    private bool CanBeginEdit(MarkdownHitTestResult hit) =>
+        IsEditingEnabled && _render is not { IsPreparing: true } &&
+        ReferenceEquals(hit.ParseResult, LastParseResult) &&
+        string.Equals(hit.ParseResult.OriginalMarkdown, Markdown, StringComparison.Ordinal);
 
     public void CancelEdit()
     {
@@ -1040,24 +1046,46 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         MarkdownDocumentSelection.Reset(this);
     }
 
-    private MarkdownEditorState? CreateEditorState()
+    private MarkdownEditorState CreateEditorState(MarkdownRenderSession render)
     {
-        if (!IsEditingEnabled)
-        {
-            return null;
-        }
+        var active = _activeEditorSession;
+
+        // A plugin can retain callbacks or reuse a session object across edits.
+        bool IsCurrent(MarkdownEditorSession? caller) =>
+            caller is not null && ReferenceEquals(caller, active) &&
+            ReferenceEquals(active, _activeEditorSession) && ReferenceEquals(render, _render);
 
         return new MarkdownEditorState
         {
             EditingService = EditingService,
             Preferences = EditorPreferences.Clone(),
-            ActiveSession = _activeEditorSession,
+            ActiveSession = active,
             PresentationMode = EditorPresentationMode,
-            CommitReplacement = CommitEditorReplacement,
-            InsertBlockBefore = InsertEditorBlockBefore,
-            InsertBlockAfter = InsertEditorBlockAfter,
-            RemoveBlock = RemoveEditorBlock,
-            CancelEdit = CancelEdit
+            CommitReplacement = (session, replacement) =>
+            {
+                if (IsCurrent(session))
+                    CommitEditorReplacement(session, replacement);
+            },
+            InsertBlockBefore = (session, template, block) =>
+            {
+                if (IsCurrent(session))
+                    InsertEditorBlock(session, template, block, insertBefore: true);
+            },
+            InsertBlockAfter = (session, template, block) =>
+            {
+                if (IsCurrent(session))
+                    InsertEditorBlock(session, template, block, insertBefore: false);
+            },
+            RemoveBlock = session =>
+            {
+                if (IsCurrent(session))
+                    RemoveEditorBlock(session);
+            },
+            CancelEdit = () =>
+            {
+                if (IsCurrent(active))
+                    CancelEdit();
+            }
         };
     }
 
@@ -1078,7 +1106,8 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
             MarkdownEditOperation.Replace);
     }
 
-    private void InsertEditorBlockBefore(MarkdownEditorSession session, MarkdownBlockTemplate template, string currentBlockMarkdown)
+    private void InsertEditorBlock(
+        MarkdownEditorSession session, MarkdownBlockTemplate template, string currentBlockMarkdown, bool insertBefore)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(template);
@@ -1088,7 +1117,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
         var replacementMarkdown = MarkdownSourceEditing.BuildBlockInsertionReplacement(
             currentBlockMarkdown,
             template.Markdown,
-            insertBefore: true,
+            insertBefore,
             out var revealStart,
             out var revealLength);
         var updatedMarkdown = MarkdownSourceEditing.Replace(currentMarkdown, session.SourceSpan, replacementMarkdown);
@@ -1100,32 +1129,7 @@ public sealed class MarkdownTextBlock : SelectableTextBlock
             replacementMarkdown,
             session.SourceSpan.Start + revealStart,
             revealLength,
-            MarkdownEditOperation.InsertBlockBefore);
-    }
-
-    private void InsertEditorBlockAfter(MarkdownEditorSession session, MarkdownBlockTemplate template, string currentBlockMarkdown)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(template);
-        ArgumentNullException.ThrowIfNull(currentBlockMarkdown);
-
-        var currentMarkdown = Markdown ?? string.Empty;
-        var replacementMarkdown = MarkdownSourceEditing.BuildBlockInsertionReplacement(
-            currentBlockMarkdown,
-            template.Markdown,
-            insertBefore: false,
-            out var revealStart,
-            out var revealLength);
-        var updatedMarkdown = MarkdownSourceEditing.Replace(currentMarkdown, session.SourceSpan, replacementMarkdown);
-
-        CompleteEditorChange(
-            session,
-            currentMarkdown,
-            updatedMarkdown,
-            replacementMarkdown,
-            session.SourceSpan.Start + revealStart,
-            revealLength,
-            MarkdownEditOperation.InsertBlockAfter);
+            insertBefore ? MarkdownEditOperation.InsertBlockBefore : MarkdownEditOperation.InsertBlockAfter);
     }
 
     private void RemoveEditorBlock(MarkdownEditorSession session)

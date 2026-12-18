@@ -28,7 +28,7 @@ private void OnPreviewPressed(object? sender, PointerPressedEventArgs args)
 
 `IsEditingEnabled` permits editing but does not impose a gesture. Applications can start an editor from a click, double click, keyboard command, context menu, or a cached `MarkdownHitTestResult`.
 
-`TryBeginEdit` returns false when editing is disabled, the point has no source-mapped element, or no registered editor plugin accepts that element.
+`TryBeginEdit` returns false when editing is disabled, the point has no source-mapped element, or no registered editor plugin accepts that element. A cached hit must belong to the control's current `LastParseResult` and match its displayed source. After a new parse, obtain a fresh hit even if the text is unchanged.
 
 ## Persist edits
 
@@ -62,7 +62,7 @@ Call `CancelEdit()` to cancel the active session. `MarkdownEditCanceled` reports
 | `MarkdownChanged` | New external Markdown arrived while a session was active |
 | `EditingDisabled` | `IsEditingEnabled` changed to false |
 
-This makes document refresh and mode changes deterministic instead of applying an editor result to stale source.
+Editor callbacks belong to the render and session that created them. When that render or session ends, the control ignores delayed commits, insertions, removals and cancellation requests from the old editor.
 
 ## Presentation modes
 

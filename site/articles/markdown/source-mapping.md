@@ -38,6 +38,8 @@ if (hit is not null)
 
 `MarkdownSourceSpan` uses a zero-based `Start` and a `Length`. `End` is inclusive, while `EndExclusive` is suitable for ranges and slicing. `Empty` has no valid range. Use `Contains`, `Slice`, or `FromMarkdig` instead of repeating boundary calculations.
 
+For oversized spans from a custom parser, both endpoints are capped at `int.MaxValue`. `Contains` uses the full sum of the start and length. Slicing and replacing clip the range to the available source text.
+
 Parser plugins can transform source before Markdig parses it. `MarkdownParseResult.UsesOriginalSourceSpans` is true only when parsed and original source are identical. Extensions that transform source must preserve offsets or provide accurate custom AST spans if consumers depend on editing or selection.
 
 ## Inspect the latest render

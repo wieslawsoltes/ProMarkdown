@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ProMarkdown.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Replay.cs" />
+  </ItemGroup>
+</Project>
